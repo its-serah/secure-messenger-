@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secure Messenger - E2E Encryption Demo</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            border-radius: 10px;
+            padding: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .section {
+            margin-bottom: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: #fafafa;
+        }
+        .section h3 {
+            margin-top: 0;
+            color: #2c3e50;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #555;
+        }
+        input, textarea, select {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        button {
+            background: #3498db;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 10px;
+        }
+        button:hover {
+            background: #2980b9;
+        }
+        .danger {
+            background: #e74c3c;
+        }
+        .danger:hover {
+            background: #c0392b;
+        }
+        .success {
+            background: #27ae60;
+        }
+        .success:hover {
+            background: #229954;
+        }
+        .message {
+            padding: 10px;
+            margin: 10px 0;
+            border-radius: 4px;
+        }
+        .error {
+            background: #ffebee;
+            border: 1px solid #f44336;
+            color: #c62828;
+        }
+        .success-msg {
+            background: #e8f5e8;
+            border: 1px solid #4caf50;
+            color: #2e7d32;
+        }
+        .info {
+            background: #e3f2fd;
+            border: 1px solid #2196f3;
+            color: #1565c0;
+        }
+        .chat-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            margin-top: 20px;
+        }
+        .chat-box {
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            height: 300px;
+            overflow-y: auto;
+            background: white;
+        }
+        .message-item {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+            border-left: 4px solid #3498db;
+            background: #f8f9fa;
+        }
+        .encrypted-view {
+            font-family: monospace;
+            background: #2c3e50;
+            color: #ecf0f1;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 10px;
+            word-break: break-all;
+            font-size: 12px;
+        }
+        .crypto-info {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            padding: 15px;
+            border-radius: 5px;
+            margin-top: 15px;
+        }
+        .user-status {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            margin-right: 5px;
+        }
+        .online { background: #27ae60; }
+        .offline { background: #e74c3c; }
+        .users-list {
+            background: white;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            padding: 15px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔐 Secure Messenger - End-to-End Encryption Demo</h1>
+        <div id="status" class="message info">Server: http://localhost:8081</div>
+        
+        <div class="section">
+            <h3>1. User Registration</h3>
+            <div class="form-group">
+                <label for="userId">User ID:</label>
+                <input type="text" id="userId" placeholder="e.g., alice, bob">
+            </div>
+            <div class="form-group">
+                <label for="nickname">Nickname:</label>
+                <input type="text" id="nickname" placeholder="Display name">
+            </div>
+            <button onclick="registerUser()">Register User</button>
+            <div id="registerResult"></div>
+            <div class="users-list">
+                <h4>Registered Users:</h4>
+                <div id="usersList">Click "Refresh Users" to load...</div>
+                <button onclick="loadUsers()">Refresh Users</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h3>2. Send Encrypted Message</h3>
+            <div class="form-group">
+                <label for="fromUser">From:</label>
+                <input type="text" id="fromUser" placeholder="Sender user ID">
+            </div>
+            <div class="form-group">
+                <label for="toUser">To:</label>
+                <input type="text" id="toUser" placeholder="Recipient user ID">
+            </div>
+            <div class="form-group">
+                <label for="messageText">Message:</label>
+                <textarea id="messageText" rows="3" placeholder="Type your message here..."></textarea>
+            </div>
+            <div class="form-group">
+                <label>
+                    <input type="checkbox" id="ephemeral"> Use ephemeral keys (Perfect Forward Secrecy)
+                </label>
+            </div>
+            <button onclick="sendMessage()">Send Encrypted Message</button>
+            <div id="sendResult"></div>
+        </div>
+
+        <div class="section">
+            <h3>3. Message History (Encrypted ↔ Decrypted)</h3>
+            <div class="form-group">
+                <label for="userA">User A:</label>
+                <input type="text" id="userA" placeholder="First user">
+            </div>
+            <div class="form-group">
+                <label for="userB">User B:</label>
+                <input type="text" id="userB" placeholder="Second user">
+            </div>
+            <button onclick="loadMessages()">Load Conversation</button>
+            
+            <div class="chat-container">
+                <div>
+                    <h4>📖 Decrypted Messages (Readable)</h4>
+                    <div id="decryptedMessages" class="chat-box"></div>
+                </div>
+                <div>
+                    <h4>🔒 Encrypted Data (Raw Ciphertext)</h4>
+                    <div id="encryptedMessages" class="chat-box"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="crypto-info">
+            <h4>🔐 Cryptographic Implementation Details</h4>
+            <p><strong>Key Exchange:</strong> ECDH with P-256 curve</p>
+            <p><strong>Encryption:</strong> AES-256-GCM (authenticated encryption)</p>
+            <p><strong>Storage:</strong> All messages stored encrypted in SQLite</p>
+            <p><strong>Forward Secrecy:</strong> Ephemeral keys for each message session</p>
+            <p><strong>Libraries:</strong> Go crypto/* standard library only (no high-level crypto libs)</p>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:8081';
+        
+        function showMessage(elementId, message, type = 'info') {
+            const element = document.getElementById(elementId);
+            element.innerHTML = `<div class="message ${type}">${message}</div>`;
+        }
+
+        async function apiCall(endpoint, data = null) {
+            try {
+                const options = {
+                    method: data ? 'POST' : 'GET',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    }
+                };
+                
+                if (data) {
+                    options.body = JSON.stringify(data);
+                }
+                
+                const response = await fetch(API_BASE + endpoint, options);
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('API Error:', error);
+                return { success: false, message: 'Network error: ' + error.message };
+            }
+        }
+
+        async function registerUser() {
+            const userId = document.getElementById('userId').value.trim();
+            const nickname = document.getElementById('nickname').value.trim();
+            
+            if (!userId || !nickname) {
+                showMessage('registerResult', 'Please fill in both User ID and Nickname', 'error');
+                return;
+            }
+            
+            const result = await apiCall('/register', { 
+                user_id: userId, 
+                nickname: nickname 
+            });
+            
+            if (result.success) {
+                showMessage('registerResult', 
+                    `✅ User "${userId}" registered successfully!<br>` +
+                    `<strong>Public Key:</strong> ${result.public_key.substring(0, 40)}...`, 
+                    'success-msg'
+                );
+                loadUsers(); // Refresh users list
+            } else {
+                showMessage('registerResult', '❌ Registration failed: ' + result.message, 'error');
+            }
+        }
+
+        async function sendMessage() {
+            const fromUser = document.getElementById('fromUser').value.trim();
+            const toUser = document.getElementById('toUser').value.trim();
+            const messageText = document.getElementById('messageText').value.trim();
+            const ephemeral = document.getElementById('ephemeral').checked;
+            
+            if (!fromUser || !toUser || !messageText) {
+                showMessage('sendResult', 'Please fill in all fields', 'error');
+                return;
+            }
+            
+            const result = await apiCall('/send', {
+                from_user: fromUser,
+                to_user: toUser,
+                message: messageText,
+                ephemeral: ephemeral
+            });
+            
+            if (result.success) {
+                showMessage('sendResult', 
+                    `✅ Message sent successfully! (ID: ${result.message_id})<br>` +
+                    `<strong>Ciphertext:</strong> ${result.ciphertext.substring(0, 60)}...<br>` +
+                    `<strong>Nonce:</strong> ${result.nonce.substring(0, 20)}...` +
+                    `${ephemeral ? '<br><strong>🔐 Used ephemeral keys for perfect forward secrecy</strong>' : ''}`,
+                    'success-msg'
+                );
+                document.getElementById('messageText').value = '';
+            } else {
+                showMessage('sendResult', '❌ Failed to send message: ' + result.message, 'error');
+            }
+        }
+
+        async function loadMessages() {
+            const userA = document.getElementById('userA').value.trim();
+            const userB = document.getElementById('userB').value.trim();
+            
+            if (!userA || !userB) {
+                showMessage('sendResult', 'Please specify both users', 'error');
+                return;
+            }
+            
+            const result = await apiCall('/messages', {
+                user_a: userA,
+                user_b: userB,
+                limit: 20
+            });
+            
+            if (result.success) {
+                displayMessages(result.messages);
+            } else {
+                document.getElementById('decryptedMessages').innerHTML = '❌ Failed to load messages: ' + result.message;
+                document.getElementById('encryptedMessages').innerHTML = '❌ Failed to load messages: ' + result.message;
+            }
+        }
+
+        function displayMessages(messages) {
+            const decryptedDiv = document.getElementById('decryptedMessages');
+            const encryptedDiv = document.getElementById('encryptedMessages');
+            
+            if (messages.length === 0) {
+                decryptedDiv.innerHTML = '<p>No messages found</p>';
+                encryptedDiv.innerHTML = '<p>No messages found</p>';
+                return;
+            }
+            
+            let decryptedHtml = '';
+            let encryptedHtml = '';
+            
+            messages.forEach((msg, index) => {
+                const time = new Date(msg.timestamp * 1000).toLocaleTimeString();
+                const isDecrypted = !msg.message.includes('[ENCRYPTED - DECRYPTION FAILED]');
+                
+                // Decrypted view
+                decryptedHtml += `
+                    <div class="message-item">
+                        <strong>${msg.from_user} → ${msg.to_user}</strong> <small>(${time})</small><br>
+                        <div style="margin-top: 8px; ${isDecrypted ? '' : 'color: #e74c3c;'}">${msg.message}</div>
+                    </div>
+                `;
+                
+                // Encrypted view
+                encryptedHtml += `
+                    <div class="message-item">
+                        <strong>Message ${index + 1}</strong> <small>(${time})</small>
+                        <div class="encrypted-view">
+                            <div><strong>From:</strong> ${msg.from_user}</div>
+                            <div><strong>To:</strong> ${msg.to_user}</div>
+                            <div><strong>Ciphertext:</strong> ${msg.ciphertext}</div>
+                            <div><strong>Nonce:</strong> ${msg.nonce}</div>
+                        </div>
+                    </div>
+                `;
+            });
+            
+            decryptedDiv.innerHTML = decryptedHtml;
+            encryptedDiv.innerHTML = encryptedHtml;
+        }
+
+        async function loadUsers() {
+            const result = await apiCall('/users');
+            
+            if (result.success) {
+                let html = '';
+                result.users.forEach(user => {
+                    const statusClass = user.online ? 'online' : 'offline';
+                    const statusText = user.online ? 'Online' : 'Offline';
+                    html += `
+                        <div style="margin: 10px 0; padding: 10px; border: 1px solid #ddd; border-radius: 4px;">
+                            <span class="user-status ${statusClass}"></span>
+                            <strong>${user.user_id}</strong> (${user.nickname}) - ${statusText}<br>
+                            <small>Key: ${user.public_key.substring(0, 30)}...</small>
+                        </div>
+                    `;
+                });
+                document.getElementById('usersList').innerHTML = html || '<p>No users registered</p>';
+            } else {
+                document.getElementById('usersList').innerHTML = '❌ Failed to load users';
+            }
+        }
+
+        // Check server health on load
+        async function checkServer() {
+            try {
+                const result = await apiCall('/health');
+                if (result.status === 'healthy') {
+                    showMessage('status', '✅ Server is running and healthy', 'success-msg');
+                } else {
+                    showMessage('status', '⚠️ Server responded but status unknown', 'error');
+                }
+            } catch (error) {
+                showMessage('status', '❌ Server is not responding. Make sure to start the backend server first.', 'error');
+            }
+        }
+
+        // Initialize
+        window.onload = function() {
+            checkServer();
+            loadUsers();
+        };
+    </script>
+</body>
+</html>

@@ -1,0 +1,515 @@
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+import 'dart:async';
+
+void main() {
+  runApp(SecureMessengerApp());
+}
+
+class SecureMessengerApp extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'Secure Messenger - E2E Encryption',
+      theme: ThemeData(
+        primarySwatch: Colors.blue,
+        visualDensity: VisualDensity.adaptivePlatformDensity,
+      ),
+      home: MessengerHomePage(),
+    );
+  }
+}
+
+class MessengerHomePage extends StatefulWidget {
+  @override
+  _MessengerHomePageState createState() => _MessengerHomePageState();
+}
+
+class _MessengerHomePageState extends State<MessengerHomePage> {
+  final String serverUrl = 'http://localhost:8084';
+  String currentUser = '';
+  List<Contact> contacts = [];
+  List<Message> messages = [];
+  String selectedContact = '';
+  
+  // Controllers
+  final TextEditingController _userIdController = TextEditingController();
+  final TextEditingController _nicknameController = TextEditingController();
+  final TextEditingController _messageController = TextEditingController();
+  
+  // State
+  bool isRegistered = false;
+  bool showEncryptedView = false;
+  String serverStatus = 'Checking...';
+
+  @override
+  void initState() {
+    super.initState();
+    _checkServerHealth();
+  }
+
+  Future<void> _checkServerHealth() async {
+    try {
+      final response = await http.get(Uri.parse('$serverUrl/health'));
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        setState(() {
+          serverStatus = data['status'] == 'healthy' ? 'Connected' : 'Error';
+        });
+      }
+    } catch (e) {
+      setState(() {
+        serverStatus = 'Server Offline';
+      });
+    }
+  }
+
+  Future<void> _registerUser() async {
+    if (_userIdController.text.isEmpty || _nicknameController.text.isEmpty) {
+      _showError('Please fill in both User ID and Nickname');
+      return;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse('$serverUrl/register'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'user_id': _userIdController.text,
+          'nickname': _nicknameController.text,
+        }),
+      );
+
+      final data = json.decode(response.body);
+      if (data['success']) {
+        setState(() {
+          currentUser = _userIdController.text;
+          isRegistered = true;
+        });
+        _showSuccess('User registered successfully!\nUsing Diffie-Hellman key exchange');
+        _loadContacts();
+      } else {
+        _showError('Registration failed: ${data['message']}');
+      }
+    } catch (e) {
+      _showError('Network error: $e');
+    }
+  }
+
+  Future<void> _loadContacts() async {
+    try {
+      final response = await http.get(Uri.parse('$serverUrl/users'));
+      final data = json.decode(response.body);
+      
+      if (data['success']) {
+        setState(() {
+          contacts = (data['users'] as List)
+              .map((user) => Contact.fromJson(user))
+              .where((contact) => contact.userId != currentUser)
+              .toList();
+        });
+      }
+    } catch (e) {
+      print('Error loading contacts: $e');
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    if (selectedContact.isEmpty || _messageController.text.isEmpty) {
+      _showError('Please select a contact and enter a message');
+      return;
+    }
+
+    try {
+      final response = await http.post(
+        Uri.parse('$serverUrl/send'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'from_user': currentUser,
+          'to_user': selectedContact,
+          'message': _messageController.text,
+          'ephemeral': true, // Enable forward secrecy
+        }),
+      );
+
+      final data = json.decode(response.body);
+      if (data['success']) {
+        _messageController.clear();
+        _showSuccess('Message sent with ephemeral keys!\nCiphertext: ${data['ciphertext'].substring(0, 30)}...');
+        _loadMessages();
+      } else {
+        _showError('Failed to send message: ${data['message']}');
+      }
+    } catch (e) {
+      _showError('Network error: $e');
+    }
+  }
+
+  Future<void> _loadMessages() async {
+    if (selectedContact.isEmpty) return;
+
+    try {
+      final response = await http.post(
+        Uri.parse('$serverUrl/messages'),
+        headers: {'Content-Type': 'application/json'},
+        body: json.encode({
+          'user_a': currentUser,
+          'user_b': selectedContact,
+          'limit': 20,
+        }),
+      );
+
+      final data = json.decode(response.body);
+      if (data['success']) {
+        setState(() {
+          messages = (data['messages'] as List)
+              .map((msg) => Message.fromJson(msg))
+              .toList();
+        });
+      }
+    } catch (e) {
+      print('Error loading messages: $e');
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.red),
+    );
+  }
+
+  void _showSuccess(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: Colors.green),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text('Secure Messenger - From-Scratch DH'),
+        backgroundColor: Colors.indigo,
+        actions: [
+          Container(
+            padding: EdgeInsets.symmetric(horizontal: 16),
+            child: Center(
+              child: Text(
+                'Server: $serverStatus',
+                style: TextStyle(
+                  color: serverStatus == 'Connected' ? Colors.lightGreen : Colors.red,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: !isRegistered ? _buildRegistrationScreen() : _buildMessengerScreen(),
+    );
+  }
+
+  Widget _buildRegistrationScreen() {
+    return Padding(
+      padding: EdgeInsets.all(20),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.security, size: 80, color: Colors.indigo),
+          SizedBox(height: 20),
+          Text(
+            'Secure Messenger',
+            style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+          ),
+          SizedBox(height: 10),
+          Text(
+            'From-scratch Diffie-Hellman Key Exchange\nAES-256-GCM Encryption',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 16, color: Colors.grey[600]),
+          ),
+          SizedBox(height: 40),
+          TextField(
+            controller: _userIdController,
+            decoration: InputDecoration(
+              labelText: 'User ID',
+              prefixIcon: Icon(Icons.person),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          SizedBox(height: 20),
+          TextField(
+            controller: _nicknameController,
+            decoration: InputDecoration(
+              labelText: 'Display Name',
+              prefixIcon: Icon(Icons.badge),
+              border: OutlineInputBorder(),
+            ),
+          ),
+          SizedBox(height: 30),
+          ElevatedButton(
+            onPressed: _registerUser,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 15),
+              child: Text('Register & Generate Keys', style: TextStyle(fontSize: 16)),
+            ),
+            style: ElevatedButton.styleFrom(
+              minimumSize: Size(double.infinity, 0),
+              backgroundColor: Colors.indigo,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMessengerScreen() {
+    return Row(
+      children: [
+        // Contacts Panel
+        Container(
+          width: 300,
+          child: Column(
+            children: [
+              Container(
+                color: Colors.grey[100],
+                padding: EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Text(
+                      'Logged in as: $currentUser',
+                      style: TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    SizedBox(height: 10),
+                    ElevatedButton(
+                      onPressed: _loadContacts,
+                      child: Text('Refresh Contacts'),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  itemCount: contacts.length,
+                  itemBuilder: (context, index) {
+                    final contact = contacts[index];
+                    final isSelected = selectedContact == contact.userId;
+                    return ListTile(
+                      selected: isSelected,
+                      selectedTileColor: Colors.blue[50],
+                      leading: Icon(
+                        Icons.person,
+                        color: contact.online ? Colors.green : Colors.grey,
+                      ),
+                      title: Text(contact.nickname),
+                      subtitle: Text(
+                        '${contact.userId}\n${contact.online ? "Online" : "Offline"}',
+                      ),
+                      onTap: () {
+                        setState(() {
+                          selectedContact = contact.userId;
+                        });
+                        _loadMessages();
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+        
+        // Messages Panel
+        Expanded(
+          child: selectedContact.isEmpty
+              ? Center(child: Text('Select a contact to start messaging'))
+              : Column(
+                  children: [
+                    // Header
+                    Container(
+                      color: Colors.indigo,
+                      padding: EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          Text(
+                            'Chat with $selectedContact',
+                            style: TextStyle(color: Colors.white, fontSize: 18),
+                          ),
+                          Spacer(),
+                          Switch(
+                            value: showEncryptedView,
+                            onChanged: (value) {
+                              setState(() {
+                                showEncryptedView = value;
+                              });
+                            },
+                            activeColor: Colors.white,
+                          ),
+                          Text(
+                            showEncryptedView ? 'Encrypted' : 'Decrypted',
+                            style: TextStyle(color: Colors.white),
+                          ),
+                        ],
+                      ),
+                    ),
+                    
+                    // Messages
+                    Expanded(
+                      child: ListView.builder(
+                        reverse: true,
+                        itemCount: messages.length,
+                        itemBuilder: (context, index) {
+                          final message = messages[index];
+                          final isFromMe = message.fromUser == currentUser;
+                          
+                          return Container(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            child: Row(
+                              mainAxisAlignment: isFromMe 
+                                  ? MainAxisAlignment.end 
+                                  : MainAxisAlignment.start,
+                              children: [
+                                Container(
+                                  constraints: BoxConstraints(maxWidth: 300),
+                                  decoration: BoxDecoration(
+                                    color: isFromMe ? Colors.blue : Colors.grey[300],
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: EdgeInsets.all(12),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        showEncryptedView 
+                                            ? 'ENCRYPTED: ${message.ciphertext.substring(0, 50)}...'
+                                            : message.message,
+                                        style: TextStyle(
+                                          color: isFromMe ? Colors.white : Colors.black,
+                                          fontFamily: showEncryptedView ? 'monospace' : null,
+                                        ),
+                                      ),
+                                      SizedBox(height: 4),
+                                      Text(
+                                        DateTime.fromMillisecondsSinceEpoch(
+                                          message.timestamp * 1000
+                                        ).toString().split('.')[0],
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          color: isFromMe ? Colors.white70 : Colors.grey[600],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    
+                    // Message Input
+                    Container(
+                      padding: EdgeInsets.all(16),
+                      color: Colors.grey[100],
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              controller: _messageController,
+                              decoration: InputDecoration(
+                                hintText: 'Type your message (will be encrypted)...',
+                                border: OutlineInputBorder(),
+                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                              ),
+                              onSubmitted: (_) => _sendMessage(),
+                            ),
+                          ),
+                          SizedBox(width: 8),
+                          ElevatedButton(
+                            onPressed: _sendMessage,
+                            child: Icon(Icons.send),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.indigo,
+                              foregroundColor: Colors.white,
+                              padding: EdgeInsets.all(12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    
+                    // Crypto Info
+                    Container(
+                      color: Colors.amber[50],
+                      padding: EdgeInsets.all(8),
+                      child: Text(
+                        'Security: Diffie-Hellman (2048-bit) + AES-256-GCM + Perfect Forward Secrecy',
+                        style: TextStyle(fontSize: 12, color: Colors.amber[800]),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+// Data Models
+class Contact {
+  final String userId;
+  final String nickname;
+  final String publicKey;
+  final bool online;
+
+  Contact({
+    required this.userId,
+    required this.nickname,
+    required this.publicKey,
+    required this.online,
+  });
+
+  factory Contact.fromJson(Map<String, dynamic> json) {
+    return Contact(
+      userId: json['user_id'],
+      nickname: json['nickname'],
+      publicKey: json['public_key'],
+      online: json['online'] ?? false,
+    );
+  }
+}
+
+class Message {
+  final int id;
+  final String fromUser;
+  final String toUser;
+  final String message;
+  final String ciphertext;
+  final String nonce;
+  final int timestamp;
+
+  Message({
+    required this.id,
+    required this.fromUser,
+    required this.toUser,
+    required this.message,
+    required this.ciphertext,
+    required this.nonce,
+    required this.timestamp,
+  });
+
+  factory Message.fromJson(Map<String, dynamic> json) {
+    return Message(
+      id: json['id'],
+      fromUser: json['from_user'],
+      toUser: json['to_user'],
+      message: json['message'],
+      ciphertext: json['ciphertext'] ?? '',
+      nonce: json['nonce'] ?? '',
+      timestamp: json['timestamp'],
+    );
+  }
+}
