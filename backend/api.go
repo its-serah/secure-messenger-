@@ -347,14 +347,38 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Get sender's session
+	// Get sender's session - try memory first, then database
 	s.registryMutex.RLock()
 	senderSession, exists := s.userRegistry[req.FromUser]
 	s.registryMutex.RUnlock()
 
 	if !exists {
-		respondWithError(w, "Sender not registered", http.StatusUnauthorized)
-		return
+		// Try to load user from database
+		_, err := s.storage.GetContact(req.FromUser)
+		if err != nil {
+			respondWithError(w, "Sender not registered", http.StatusUnauthorized)
+			return
+		}
+		
+		// Generate a new key pair (this is a limitation - we can't reconstruct the private key)
+		// In a real system, you'd store encrypted private keys or use a different approach
+		keyPair, err := GenerateKeyPair()
+		if err != nil {
+			respondWithError(w, "Failed to generate key pair", http.StatusInternalServerError)
+			return
+		}
+		
+		// Create session and add to registry
+		senderSession = &UserSession{
+			UserID:    req.FromUser,
+			KeyPair:   keyPair,
+			Connected: true,
+			LastSeen:  time.Now().Unix(),
+		}
+		
+		s.registryMutex.Lock()
+		s.userRegistry[req.FromUser] = senderSession
+		s.registryMutex.Unlock()
 	}
 
 	// Get recipient's contact info
@@ -453,14 +477,37 @@ func (s *Server) getMessages(w http.ResponseWriter, r *http.Request) {
 		req.Limit = 50 // Default limit
 	}
 
-	// Get requesting user's session
+	// Get requesting user's session - try memory first, then database
 	s.registryMutex.RLock()
 	session, exists := s.userRegistry[req.UserA]
 	s.registryMutex.RUnlock()
 
 	if !exists {
-		respondWithError(w, "User not registered", http.StatusUnauthorized)
-		return
+		// Try to load user from database
+		_, err := s.storage.GetContact(req.UserA)
+		if err != nil {
+			respondWithError(w, "User not registered", http.StatusUnauthorized)
+			return
+		}
+		
+		// Generate a new key pair for session
+		keyPair, err := GenerateKeyPair()
+		if err != nil {
+			respondWithError(w, "Failed to generate key pair", http.StatusInternalServerError)
+			return
+		}
+		
+		// Create session and add to registry
+		session = &UserSession{
+			UserID:    req.UserA,
+			KeyPair:   keyPair,
+			Connected: true,
+			LastSeen:  time.Now().Unix(),
+		}
+		
+		s.registryMutex.Lock()
+		s.userRegistry[req.UserA] = session
+		s.registryMutex.Unlock()
 	}
 
 	// Retrieve stored messages

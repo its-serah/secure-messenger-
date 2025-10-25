@@ -8,7 +8,7 @@
         * { margin: 0; padding: 0; box-sizing: border-box; }
         body { 
             font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: #8b9466;
             min-height: 100vh;
             color: #333;
         }
@@ -21,17 +21,18 @@
             flex-direction: column;
         }
         .header {
-            background: rgba(255,255,255,0.95);
+            background: #6b5b73;
+            color: #f5f5dc;
             padding: 20px;
             border-radius: 15px;
             margin-bottom: 20px;
-            box-shadow: 0 8px 32px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
             text-align: center;
         }
-        .header h1 { color: #4a5568; margin-bottom: 10px; }
+        .header h1 { color: #f5f5dc; margin-bottom: 10px; }
         .security-status {
-            background: #48bb78;
-            color: white;
+            background: #8b7355;
+            color: #f5f5dc;
             padding: 10px 20px;
             border-radius: 25px;
             display: inline-block;
@@ -46,14 +47,14 @@
             flex: 1;
         }
         .sidebar {
-            background: rgba(255,255,255,0.95);
+            background: #a0a080;
             border-radius: 15px;
             padding: 20px;
             box-shadow: 0 8px 32px rgba(0,0,0,0.1);
             height: fit-content;
         }
         .chat-area {
-            background: rgba(255,255,255,0.95);
+            background: #a0a080;
             border-radius: 15px;
             padding: 20px;
             box-shadow: 0 8px 32px rgba(0,0,0,0.1);
@@ -64,7 +65,7 @@
         .user-form, .message-form {
             margin-bottom: 20px;
             padding: 15px;
-            background: #f8f9fa;
+            background: #9b8d7a;
             border-radius: 10px;
         }
         .form-group { margin-bottom: 15px; }
@@ -72,7 +73,7 @@
             display: block; 
             margin-bottom: 5px; 
             font-weight: 600;
-            color: #4a5568;
+            color: #2d2d2d;
         }
         .form-group input, .form-group select {
             width: 100%;
@@ -84,11 +85,11 @@
         }
         .form-group input:focus, .form-group select:focus {
             outline: none;
-            border-color: #667eea;
-            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+            border-color: #8b9466;
+            box-shadow: 0 0 0 3px rgba(139, 148, 102, 0.1);
         }
         .btn {
-            background: #667eea;
+            background: #cc7a00;
             color: white;
             padding: 12px 24px;
             border: none;
@@ -99,15 +100,15 @@
             transition: all 0.3s ease;
         }
         .btn:hover {
-            background: #5a67d8;
+            background: #b36b00;
             transform: translateY(-2px);
-            box-shadow: 0 4px 12px rgba(102, 126, 234, 0.3);
+            box-shadow: 0 4px 12px rgba(204, 122, 0, 0.3);
         }
         .btn-ephemeral {
-            background: #ed8936;
+            background: #cc7a00;
             margin-left: 10px;
         }
-        .btn-ephemeral:hover { background: #dd6b20; }
+        .btn-ephemeral:hover { background: #b36b00; }
         .messages {
             flex: 1;
             overflow-y: auto;
@@ -121,14 +122,14 @@
             margin-bottom: 15px;
             padding: 12px;
             border-radius: 10px;
-            border-left: 4px solid #667eea;
-            background: white;
+            border-left: 4px solid #8b7355;
+            background: #f5f5dc;
             box-shadow: 0 2px 4px rgba(0,0,0,0.1);
         }
-        .message.ephemeral { border-left-color: #ed8936; }
+        .message.ephemeral { border-left-color: #cc7a00; }
         .message-header {
             font-weight: bold;
-            color: #4a5568;
+            color: #2d2d2d;
             margin-bottom: 5px;
             font-size: 12px;
         }
@@ -138,73 +139,73 @@
         }
         .message-crypto {
             font-size: 11px;
-            color: #718096;
-            background: #f7fafc;
+            color: #555;
+            background: #e8e8d0;
             padding: 5px 8px;
             border-radius: 4px;
             margin-top: 5px;
             font-family: 'Courier New', monospace;
         }
         .users-list {
-            border: 2px solid #e2e8f0;
+            border: 2px solid #8b7355;
             border-radius: 10px;
             padding: 10px;
-            background: #fafafa;
+            background: #e8e8d0;
             max-height: 300px;
             overflow-y: auto;
         }
         .user-item {
             padding: 10px;
             margin: 5px 0;
-            background: white;
+            background: #f5f5dc;
             border-radius: 8px;
-            border-left: 4px solid #48bb78;
+            border-left: 4px solid #8b7355;
             cursor: pointer;
             transition: all 0.3s ease;
         }
         .user-item:hover {
-            background: #f0fff4;
+            background: #ebe8d8;
             transform: translateX(5px);
         }
-        .user-item.offline { border-left-color: #cbd5e0; opacity: 0.7; }
-        .user-name { font-weight: bold; color: #4a5568; }
-        .user-status { font-size: 12px; color: #718096; }
+        .user-item.offline { border-left-color: #999; opacity: 0.7; }
+        .user-name { font-weight: bold; color: #2d2d2d; }
+        .user-status { font-size: 12px; color: #555; }
         .user-key { 
             font-family: 'Courier New', monospace; 
             font-size: 10px; 
-            color: #a0aec0; 
+            color: #777; 
             margin-top: 5px;
         }
         .crypto-toggle {
-            background: #38b2ac;
+            background: #cc7a00;
             margin: 0 5px;
             padding: 8px 16px;
             font-size: 12px;
         }
-        .crypto-toggle:hover { background: #319795; }
+        .crypto-toggle:hover { background: #b36b00; }
         .status { 
             padding: 10px; 
             border-radius: 8px; 
             margin: 10px 0;
             font-weight: bold;
         }
-        .status.success { background: #c6f6d5; color: #22543d; }
-        .status.error { background: #fed7d7; color: #742a2a; }
+        .status.success { background: #d4daa4; color: #2d2d2d; }
+        .status.error { background: #d2a679; color: #2d2d2d; }
         .footer {
             text-align: center;
-            color: rgba(255,255,255,0.8);
+            color: #f5f5dc;
             margin-top: 20px;
             padding: 20px;
-            background: rgba(0,0,0,0.1);
+            background: #6b5b73;
             border-radius: 10px;
         }
         .crypto-info {
             font-size: 12px;
-            background: rgba(72, 187, 120, 0.1);
+            background: rgba(139, 115, 85, 0.1);
             padding: 10px;
             border-radius: 8px;
             margin: 10px 0;
-            border: 1px solid rgba(72, 187, 120, 0.3);
+            border: 1px solid rgba(139, 115, 85, 0.3);
         }
         @media (max-width: 768px) {
             .main-content { grid-template-columns: 1fr; }
@@ -215,20 +216,20 @@
 <body>
     <div class="container">
         <div class="header">
-            <h1>🔐 Secure Messenger - Academic Demo</h1>
+            <h1>Secure Messenger - Academic Demo</h1>
             <p style="margin: 10px 0; color: #718096;">End-to-End Encrypted Messaging with Perfect Forward Secrecy</p>
             <div>
-                <span class="security-status">🔑 2048-bit DH Key Exchange</span>
-                <span class="security-status">🔒 AES-256-GCM Encryption</span>
-                <span class="security-status">⚡ Perfect Forward Secrecy</span>
-                <span class="security-status">🛡️ Encrypted Database</span>
+                <span class="security-status">2048-bit DH Key Exchange</span>
+                <span class="security-status">AES-256-GCM Encryption</span>
+                <span class="security-status">Perfect Forward Secrecy</span>
+                <span class="security-status">Encrypted Database</span>
             </div>
         </div>
 
         <div class="main-content">
             <div class="sidebar">
                 <div class="user-form">
-                    <h3 style="margin-bottom: 15px; color: #4a5568;">👤 Register User</h3>
+                    <h3 style="margin-bottom: 15px; color: #2d2d2d;">Register User</h3>
                     <div class="form-group">
                         <label>User ID:</label>
                         <input type="text" id="userId" placeholder="alice">
@@ -241,19 +242,19 @@
                 </div>
 
                 <div>
-                    <h3 style="margin-bottom: 15px; color: #4a5568;">👥 Users Online</h3>
+                    <h3 style="margin-bottom: 15px; color: #2d2d2d;">Users Online</h3>
                     <div class="users-list" id="usersList">
                         <div style="text-align: center; color: #a0aec0; padding: 20px;">
                             No users registered yet
                         </div>
                     </div>
-                    <button class="btn" onclick="loadUsers()" style="width: 100%; margin-top: 10px;">🔄 Refresh Users</button>
+                    <button class="btn" onclick="loadUsers()" style="width: 100%; margin-top: 10px;">Refresh Users</button>
                 </div>
             </div>
 
             <div class="chat-area">
                 <div class="message-form">
-                    <h3 style="margin-bottom: 15px; color: #4a5568;">💬 Send Encrypted Message</h3>
+                    <h3 style="margin-bottom: 15px; color: #2d2d2d;">Send Encrypted Message</h3>
                     <div style="display: flex; gap: 10px; margin-bottom: 15px;">
                         <div class="form-group" style="flex: 1; margin-bottom: 0;">
                             <label>From:</label>
@@ -273,19 +274,19 @@
                         <input type="text" id="messageText" placeholder="Type your encrypted message here...">
                     </div>
                     <div>
-                        <button class="btn" onclick="sendMessage(false)">🔒 Send Message</button>
-                        <button class="btn btn-ephemeral" onclick="sendMessage(true)">⚡ Send Ephemeral (Forward Secrecy)</button>
-                        <button class="btn crypto-toggle" onclick="toggleCryptoView()">👁️ Toggle Crypto View</button>
+                        <button class="btn" onclick="sendMessage(false)">Send Message</button>
+                        <button class="btn btn-ephemeral" onclick="sendMessage(true)">Send Ephemeral (Forward Secrecy)</button>
+                        <button class="btn crypto-toggle" onclick="toggleCryptoView()">Toggle Crypto View</button>
                     </div>
                     <div class="crypto-info">
-                        <strong>🔐 Crypto Status:</strong> All messages encrypted with AES-256-GCM + unique nonces<br>
-                        <strong>⚡ Ephemeral:</strong> Uses temporary keys that are deleted after 1 second (Perfect Forward Secrecy)
+                        <strong>Crypto Status:</strong> All messages encrypted with AES-256-GCM + unique nonces<br>
+                        <strong>Ephemeral:</strong> Uses temporary keys that are deleted after 1 second (Perfect Forward Secrecy)
                     </div>
                 </div>
 
                 <div class="messages" id="messages">
-                    <div style="text-align: center; color: #a0aec0; padding: 40px;">
-                        <h3>🔐 Encrypted Message History</h3>
+                    <div style="text-align: center; color: #777; padding: 40px;">
+                        <h3>Encrypted Message History</h3>
                         <p>Register users and start chatting to see encrypted messages</p>
                     </div>
                 </div>
@@ -301,7 +302,7 @@
     </div>
 
     <script>
-        const API_BASE = 'http://localhost:8085';
+        const API_BASE = 'http://localhost:8090';
         let showCryptoView = true;
 
         function showStatus(message, type = 'success') {
@@ -330,15 +331,15 @@
                 const result = await response.json();
                 
                 if (result.success) {
-                    showStatus(`✅ ${nickname} registered! DH Public Key: ${result.public_key.substring(0, 20)}...`);
+                    showStatus(`${nickname} registered! DH Public Key: ${result.public_key.substring(0, 20)}...`);
                     document.getElementById('userId').value = '';
                     document.getElementById('nickname').value = '';
                     loadUsers();
                 } else {
-                    showStatus(`❌ Registration failed: ${result.message}`, 'error');
+                    showStatus(`Registration failed: ${result.message}`, 'error');
                 }
             } catch (error) {
-                showStatus(`❌ Error: ${error.message}`, 'error');
+                showStatus(`Error: ${error.message}`, 'error');
             }
         }
 
@@ -362,7 +363,7 @@
                         userDiv.className = `user-item ${user.online ? '' : 'offline'}`;
                         userDiv.innerHTML = `
                             <div class="user-name">${user.nickname} (${user.user_id})</div>
-                            <div class="user-status">${user.online ? '🟢 Online' : '🔴 Offline'}</div>
+                            <div class="user-status">${user.online ? 'Online' : 'Offline'}</div>
                             <div class="user-key">Key: ${user.public_key.substring(0, 32)}...</div>
                         `;
                         usersList.appendChild(userDiv);
@@ -372,12 +373,12 @@
                         toSelect.add(new Option(`${user.nickname} (${user.user_id})`, user.user_id));
                     });
                     
-                    showStatus(`👥 Loaded ${result.users.length} users`);
+                    showStatus(`Loaded ${result.users.length} users`);
                 } else {
-                    showStatus(`❌ Failed to load users: ${result.message}`, 'error');
+                    showStatus(`Failed to load users: ${result.message}`, 'error');
                 }
             } catch (error) {
-                showStatus(`❌ Error loading users: ${error.message}`, 'error');
+                showStatus(`Error loading users: ${error.message}`, 'error');
             }
         }
 
@@ -411,15 +412,15 @@
                 const result = await response.json();
                 
                 if (result.success) {
-                    const ephemeralText = ephemeral ? ' (⚡ Ephemeral - Forward Secrecy)' : '';
-                    showStatus(`✅ Message sent${ephemeralText}! ID: ${result.message_id}`);
+                    const ephemeralText = ephemeral ? ' (Ephemeral - Forward Secrecy)' : '';
+                    showStatus(`Message sent${ephemeralText}! ID: ${result.message_id}`);
                     document.getElementById('messageText').value = '';
                     setTimeout(() => loadMessages(fromUser, toUser), 500);
                 } else {
-                    showStatus(`❌ Send failed: ${result.message}`, 'error');
+                    showStatus(`Send failed: ${result.message}`, 'error');
                 }
             } catch (error) {
-                showStatus(`❌ Error sending: ${error.message}`, 'error');
+                showStatus(`Error sending: ${error.message}`, 'error');
             }
         }
 
@@ -457,8 +458,8 @@
                         
                         messageDiv.innerHTML = `
                             <div class="message-header">
-                                ${msg.from_user} → ${msg.to_user} at ${timestamp} 
-                                ${isEphemeral ? '⚡ EPHEMERAL (Forward Secrecy Active)' : '🔒 ENCRYPTED'}
+                                ${msg.from_user} to ${msg.to_user} at ${timestamp} 
+                                ${isEphemeral ? 'EPHEMERAL (Forward Secrecy Active)' : 'ENCRYPTED'}
                             </div>
                             <div class="message-content">${msg.message}</div>
                             ${showCryptoView ? `
@@ -474,10 +475,10 @@
                     
                     messagesDiv.scrollTop = messagesDiv.scrollHeight;
                 } else {
-                    showStatus(`❌ Failed to load messages: ${result.message}`, 'error');
+                    showStatus(`Failed to load messages: ${result.message}`, 'error');
                 }
             } catch (error) {
-                showStatus(`❌ Error loading messages: ${error.message}`, 'error');
+                showStatus(`Error loading messages: ${error.message}`, 'error');
             }
         }
 
