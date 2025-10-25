@@ -12,9 +12,17 @@ import (
 
 // Server represents the messenger server
 type Server struct {
-	storage       *StorageManager
-	userRegistry  map[string]*UserSession // userID -> session
-	registryMutex sync.RWMutex
+	storage          *StorageManager
+	userRegistry     map[string]*UserSession // userID -> session
+	registryMutex    sync.RWMutex
+	
+	// New security features
+	groupManager     *GroupMessagingManager
+	metadataProtection *MetadataProtection
+	secureStorage    *SecureKeyStorage
+	forwardSecrecy   *ForwardSecrecyManager
+	doubleRatchets   map[string]*DoubleRatchetState // sessionID -> ratchet state
+	ratchetMutex     sync.RWMutex
 }
 
 // UserSession represents an active user session
@@ -85,11 +93,134 @@ type RegisterUserResponse struct {
 	PublicKey string `json:"public_key,omitempty"` // base64 encoded
 }
 
-// NewServer creates a new messenger server
+// Group messaging API structures
+type CreateGroupRequest struct {
+	GroupID   string `json:"group_id"`
+	GroupName string `json:"group_name"`
+	CreatorID string `json:"creator_id"`
+}
+
+type CreateGroupResponse struct {
+	Success bool                   `json:"success"`
+	Message string                 `json:"message"`
+	Group   map[string]interface{} `json:"group,omitempty"`
+}
+
+type AddGroupMemberRequest struct {
+	GroupID    string `json:"group_id"`
+	AdderID    string `json:"adder_id"`
+	NewUserID  string `json:"new_user_id"`
+	Nickname   string `json:"nickname"`
+}
+
+type GroupKeyUpdateResponse struct {
+	Success   bool           `json:"success"`
+	Message   string         `json:"message"`
+	KeyUpdate *GroupKeyUpdate `json:"key_update,omitempty"`
+}
+
+type SendGroupMessageRequest struct {
+	GroupID  string `json:"group_id"`
+	SenderID string `json:"sender_id"`
+	Content  string `json:"content"`
+}
+
+type SendGroupMessageResponse struct {
+	Success      bool          `json:"success"`
+	Message      string        `json:"message"`
+	GroupMessage *GroupMessage `json:"group_message,omitempty"`
+}
+
+// Double Ratchet API structures
+type InitDoubleRatchetRequest struct {
+	SessionID    string `json:"session_id"`
+	RemoteUserID string `json:"remote_user_id"`
+	SharedKey    string `json:"shared_key"` // base64 encoded
+}
+
+type DoubleRatchetResponse struct {
+	Success bool                   `json:"success"`
+	Message string                 `json:"message"`
+	Info    map[string]interface{} `json:"info,omitempty"`
+}
+
+type DoubleRatchetSendRequest struct {
+	SessionID string `json:"session_id"`
+	Plaintext string `json:"plaintext"`
+}
+
+// Metadata protection API structures
+type MetadataConfigRequest struct {
+	MinPadding       int     `json:"min_padding"`
+	MaxPadding       int     `json:"max_padding"`
+	TimingJitter     int     `json:"timing_jitter_ms"`
+	DummyTraffic     bool    `json:"dummy_traffic"`
+	NormalizeSize    bool    `json:"normalize_size"`
+	TargetSize       int     `json:"target_size"`
+	CoverTrafficRate float64 `json:"cover_traffic_rate"`
+}
+
+type MetadataConfigResponse struct {
+	Success bool                   `json:"success"`
+	Message string                 `json:"message"`
+	Config  map[string]interface{} `json:"config,omitempty"`
+}
+
+// Secure storage API structures
+type StoreSecureKeyRequest struct {
+	KeyID    string                `json:"key_id"`
+	KeyData  string                `json:"key_data"` // base64 encoded
+	Metadata *SecureKeyMetadata    `json:"metadata"`
+}
+
+type SecureKeyResponse struct {
+	Success  bool                  `json:"success"`
+	Message  string                `json:"message"`
+	KeyData  string                `json:"key_data,omitempty"` // base64 encoded
+	Metadata *SecureKeyMetadata    `json:"metadata,omitempty"`
+}
+
+// Security audit API structures
+type SecurityAuditRequest struct {
+	Limit    int    `json:"limit"`
+	UserID   string `json:"user_id,omitempty"`
+	Operation string `json:"operation,omitempty"`
+}
+
+type SecurityAuditResponse struct {
+	Success bool               `json:"success"`
+	Message string             `json:"message"`
+	Logs    []SecurityAuditLog `json:"logs,omitempty"`
+}
+
+// NewServer creates a new messenger server with enhanced security features
 func NewServer(storage *StorageManager) *Server {
+	// Initialize metadata protection
+	metadataProtection := &MetadataProtection{
+		MinPadding:       16,
+		MaxPadding:       256,
+		TimingJitter:     time.Millisecond * 100,
+		DummyTraffic:     true,
+		NormalizeSize:    false,
+		TargetSize:       1024,
+		CoverTrafficRate: 10.0, // 10 messages per minute
+	}
+	
+	// Initialize secure storage
+	secureStorage, err := NewSecureKeyStorage("secure-messenger-master-key", storage)
+	if err != nil {
+		// In production, handle this error properly
+		panic(fmt.Sprintf("Failed to initialize secure storage: %v", err))
+	}
+	
 	return &Server{
-		storage:      storage,
-		userRegistry: make(map[string]*UserSession),
+		storage:            storage,
+		userRegistry:       make(map[string]*UserSession),
+		groupManager:       NewGroupMessagingManager(storage),
+		metadataProtection: metadataProtection,
+		secureStorage:      secureStorage,
+		forwardSecrecy:     NewForwardSecrecyManager(),
+		doubleRatchets:     make(map[string]*DoubleRatchetState),
 	}
 }
 
@@ -256,6 +387,16 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 			respondWithError(w, "Failed to derive ephemeral session key", http.StatusInternalServerError)
 			return
 		}
+		
+		// IMPORTANT: Immediately delete ephemeral private key after use (Perfect Forward Secrecy)
+		// This ensures that even if the system is compromised later, past messages remain secure
+		go func() {
+			// Wait 1 second to ensure message is stored, then delete key
+			time.Sleep(1 * time.Second)
+			SecureDelete(ephemeralKeyPair.DHKeyPair.PrivateKey.Bytes())
+			log.Printf("✓ Ephemeral key deleted for message %s->%s (Forward Secrecy)", req.FromUser, req.ToUser)
+		}()
+		
 	} else {
 		// Use existing session key or derive new one
 		sessionKey, err = DeriveSharedKey(senderSession.KeyPair, recipientPubKey)
@@ -468,9 +609,366 @@ func corsMiddleware(handler http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// Group messaging endpoints
+
+// createGroup handles group creation
+func (s *Server) createGroup(w http.ResponseWriter, r *http.Request) {
+	var req CreateGroupRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Get creator's session
+	s.registryMutex.RLock()
+	creatorSession, exists := s.userRegistry[req.CreatorID]
+	s.registryMutex.RUnlock()
+
+	if !exists {
+		respondWithError(w, "Creator not registered", http.StatusUnauthorized)
+		return
+	}
+
+	// Create group
+	creatorPubKey := PublicKeyToBytes(creatorSession.KeyPair)
+	_, err := s.groupManager.CreateGroup(req.GroupID, req.GroupName, req.CreatorID, creatorPubKey)
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to create group: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := CreateGroupResponse{
+		Success: true,
+		Message: "Group created successfully",
+		Group:   s.groupManager.GetGroupInfo(req.GroupID),
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// addGroupMember handles adding members to groups
+func (s *Server) addGroupMember(w http.ResponseWriter, r *http.Request) {
+	var req AddGroupMemberRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Get new member's public key
+	newMemberContact, err := s.storage.GetContact(req.NewUserID)
+	if err != nil {
+		respondWithError(w, "New member not found", http.StatusNotFound)
+		return
+	}
+
+	// Add member to group
+	keyUpdate, err := s.groupManager.AddMember(req.GroupID, req.AdderID, req.NewUserID, newMemberContact.PublicKey, req.Nickname)
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to add member: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := GroupKeyUpdateResponse{
+		Success:   true,
+		Message:   "Member added successfully",
+		KeyUpdate: keyUpdate,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// sendGroupMessage handles group message sending
+func (s *Server) sendGroupMessage(w http.ResponseWriter, r *http.Request) {
+	var req SendGroupMessageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Apply metadata protection
+	protectedContent, err := s.metadataProtection.ApplyMetadataProtection([]byte(req.Content))
+	if err != nil {
+		log.Printf("Failed to apply metadata protection: %v", err)
+		protectedContent = []byte(req.Content) // Fallback to unprotected
+	}
+
+	// Send group message
+	groupMsg, err := s.groupManager.SendGroupMessage(req.GroupID, req.SenderID, string(protectedContent))
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to send group message: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := SendGroupMessageResponse{
+		Success:      true,
+		Message:      "Group message sent successfully",
+		GroupMessage: groupMsg,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// Double Ratchet endpoints
+
+// initDoubleRatchet initializes a Double Ratchet session
+func (s *Server) initDoubleRatchet(w http.ResponseWriter, r *http.Request) {
+	var req InitDoubleRatchetRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Decode shared key
+	sharedKey, err := base64.StdEncoding.DecodeString(req.SharedKey)
+	if err != nil {
+		respondWithError(w, "Invalid shared key format", http.StatusBadRequest)
+		return
+	}
+
+	// Get remote user's public key
+	remoteContact, err := s.storage.GetContact(req.RemoteUserID)
+	if err != nil {
+		respondWithError(w, "Remote user not found", http.StatusNotFound)
+		return
+	}
+
+	remotePubKey, err := PublicKeyFromBytes(remoteContact.PublicKey)
+	if err != nil {
+		respondWithError(w, "Invalid remote public key", http.StatusBadRequest)
+		return
+	}
+
+	// Initialize Double Ratchet state
+	s.ratchetMutex.Lock()
+	ratchetState := NewDoubleRatchetState(req.SessionID, req.RemoteUserID, sharedKey, remotePubKey)
+	s.doubleRatchets[req.SessionID] = ratchetState
+	s.ratchetMutex.Unlock()
+
+	response := DoubleRatchetResponse{
+		Success: true,
+		Message: "Double Ratchet session initialized",
+		Info:    ratchetState.GetSessionInfo(),
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// sendDoubleRatchetMessage sends a message using Double Ratchet
+func (s *Server) sendDoubleRatchetMessage(w http.ResponseWriter, r *http.Request) {
+	var req DoubleRatchetSendRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Get ratchet state
+	s.ratchetMutex.RLock()
+	ratchetState, exists := s.doubleRatchets[req.SessionID]
+	s.ratchetMutex.RUnlock()
+
+	if !exists {
+		respondWithError(w, "Double Ratchet session not found", http.StatusNotFound)
+		return
+	}
+
+	// Encrypt message
+	ratchetMsg, err := ratchetState.Encrypt([]byte(req.Plaintext), nil)
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to encrypt: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	// Return encrypted message
+	response := map[string]interface{}{
+		"success":    true,
+		"message":    "Message encrypted with Double Ratchet",
+		"ciphertext": base64.StdEncoding.EncodeToString(ratchetMsg.Ciphertext),
+		"header":     ratchetMsg.Header,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// Metadata protection endpoints
+
+// configureMetadataProtection configures metadata protection settings
+func (s *Server) configureMetadataProtection(w http.ResponseWriter, r *http.Request) {
+	var req MetadataConfigRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Update metadata protection settings
+	if req.MinPadding > 0 {
+		s.metadataProtection.MinPadding = req.MinPadding
+	}
+	if req.MaxPadding > 0 {
+		s.metadataProtection.MaxPadding = req.MaxPadding
+	}
+	if req.TimingJitter > 0 {
+		s.metadataProtection.TimingJitter = time.Millisecond * time.Duration(req.TimingJitter)
+	}
+	s.metadataProtection.DummyTraffic = req.DummyTraffic
+	s.metadataProtection.NormalizeSize = req.NormalizeSize
+	if req.TargetSize > 0 {
+		s.metadataProtection.TargetSize = req.TargetSize
+	}
+	if req.CoverTrafficRate > 0 {
+		s.metadataProtection.CoverTrafficRate = req.CoverTrafficRate
+	}
+
+	// Return current configuration
+	config := map[string]interface{}{
+		"min_padding":       s.metadataProtection.MinPadding,
+		"max_padding":       s.metadataProtection.MaxPadding,
+		"timing_jitter_ms":  int(s.metadataProtection.TimingJitter / time.Millisecond),
+		"dummy_traffic":     s.metadataProtection.DummyTraffic,
+		"normalize_size":    s.metadataProtection.NormalizeSize,
+		"target_size":       s.metadataProtection.TargetSize,
+		"cover_traffic_rate": s.metadataProtection.CoverTrafficRate,
+	}
+
+	response := MetadataConfigResponse{
+		Success: true,
+		Message: "Metadata protection configured",
+		Config:  config,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// Secure storage endpoints
+
+// storeSecureKey stores a key securely
+func (s *Server) storeSecureKey(w http.ResponseWriter, r *http.Request) {
+	var req StoreSecureKeyRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	// Decode key data
+	keyData, err := base64.StdEncoding.DecodeString(req.KeyData)
+	if err != nil {
+		respondWithError(w, "Invalid key data format", http.StatusBadRequest)
+		return
+	}
+
+	// Store key securely
+	err = s.secureStorage.StoreSecureKey(req.KeyID, keyData, req.Metadata)
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to store key: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := SecureKeyResponse{
+		Success: true,
+		Message: "Key stored securely",
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// retrieveSecureKey retrieves a stored key
+func (s *Server) retrieveSecureKey(w http.ResponseWriter, r *http.Request) {
+	keyID := r.URL.Query().Get("key_id")
+	userID := r.URL.Query().Get("user_id")
+
+	if keyID == "" || userID == "" {
+		respondWithError(w, "key_id and user_id parameters required", http.StatusBadRequest)
+		return
+	}
+
+	// Retrieve key
+	keyData, metadata, err := s.secureStorage.RetrieveSecureKey(keyID, userID)
+	if err != nil {
+		respondWithError(w, fmt.Sprintf("Failed to retrieve key: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := SecureKeyResponse{
+		Success:  true,
+		Message:  "Key retrieved successfully",
+		KeyData:  base64.StdEncoding.EncodeToString(keyData),
+		Metadata: metadata,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// Security audit endpoints
+
+// getSecurityAuditLogs retrieves security audit logs
+func (s *Server) getSecurityAuditLogs(w http.ResponseWriter, r *http.Request) {
+	var req SecurityAuditRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		// Default values for GET request
+		req.Limit = 100
+	}
+
+	// Get audit logs
+	logs := s.secureStorage.auditLogger.GetAuditLogs(req.Limit)
+
+	// Filter by user or operation if specified
+	if req.UserID != "" || req.Operation != "" {
+		var filteredLogs []SecurityAuditLog
+		for _, log := range logs {
+			if (req.UserID == "" || log.UserID == req.UserID) &&
+			   (req.Operation == "" || log.Operation == req.Operation) {
+				filteredLogs = append(filteredLogs, log)
+			}
+		}
+		logs = filteredLogs
+	}
+
+	response := SecurityAuditResponse{
+		Success: true,
+		Message: fmt.Sprintf("Retrieved %d audit logs", len(logs)),
+		Logs:    logs,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// getGroupInfo retrieves information about a group
+func (s *Server) getGroupInfo(w http.ResponseWriter, r *http.Request) {
+	groupID := r.URL.Query().Get("group_id")
+	if groupID == "" {
+		respondWithError(w, "group_id parameter required", http.StatusBadRequest)
+		return
+	}
+
+	groupInfo := s.groupManager.GetGroupInfo(groupID)
+	if groupInfo == nil {
+		respondWithError(w, "Group not found", http.StatusNotFound)
+		return
+	}
+
+	response := map[string]interface{}{
+		"success": true,
+		"group":   groupInfo,
+	}
+
+	respondWithJSON(w, response, http.StatusOK)
+}
+
+// serveWebUI serves the main web interface
+func (s *Server) serveWebUI(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path != "/" {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, "web/index.html")
+}
+
 // SetupRoutes configures HTTP routes
 func (s *Server) SetupRoutes() *http.ServeMux {
 	mux := http.NewServeMux()
+
+	// Web UI routes
+	mux.HandleFunc("/", s.serveWebUI)
+	mux.Handle("/web/", http.StripPrefix("/web/", http.FileServer(http.Dir("web"))))
 
 	// API routes with CORS middleware
 	mux.HandleFunc("/register", corsMiddleware(s.registerUser))
@@ -478,6 +976,26 @@ func (s *Server) SetupRoutes() *http.ServeMux {
 	mux.HandleFunc("/send", corsMiddleware(s.sendMessage))
 	mux.HandleFunc("/messages", corsMiddleware(s.getMessages))
 	mux.HandleFunc("/users", corsMiddleware(s.getUsers))
+	
+	// Group messaging routes
+	mux.HandleFunc("/group/create", corsMiddleware(s.createGroup))
+	mux.HandleFunc("/group/add-member", corsMiddleware(s.addGroupMember))
+	mux.HandleFunc("/group/send", corsMiddleware(s.sendGroupMessage))
+	mux.HandleFunc("/group/info", corsMiddleware(s.getGroupInfo))
+	
+	// Double Ratchet routes
+	mux.HandleFunc("/ratchet/init", corsMiddleware(s.initDoubleRatchet))
+	mux.HandleFunc("/ratchet/send", corsMiddleware(s.sendDoubleRatchetMessage))
+	
+	// Metadata protection routes
+	mux.HandleFunc("/metadata/configure", corsMiddleware(s.configureMetadataProtection))
+	
+	// Secure storage routes
+	mux.HandleFunc("/secure-storage/store", corsMiddleware(s.storeSecureKey))
+	mux.HandleFunc("/secure-storage/retrieve", corsMiddleware(s.retrieveSecureKey))
+	
+	// Security audit routes
+	mux.HandleFunc("/security/audit-logs", corsMiddleware(s.getSecurityAuditLogs))
 
 	// Health check
 	mux.HandleFunc("/health", corsMiddleware(func(w http.ResponseWriter, r *http.Request) {

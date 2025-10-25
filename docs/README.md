@@ -217,6 +217,8 @@ The web interface demonstrates:
 
 ## API Endpoints
 
+### Core Messaging APIs
+
 ### POST /register
 Register a new user and generate key pair.
 
@@ -285,6 +287,131 @@ Retrieve and decrypt message history.
 
 ### GET /users
 List all registered users with online status.
+
+### Group Messaging APIs
+
+### POST /group/create
+Create a new secure messaging group.
+
+**Request:**
+```json
+{
+    "group_id": "team-alpha",
+    "group_name": "Team Alpha",
+    "creator_id": "alice"
+}
+```
+
+**Response:**
+```json
+{
+    "success": true,
+    "message": "Group created successfully",
+    "group": {
+        "group_id": "team-alpha",
+        "member_count": 1,
+        "key_generation": 1
+    }
+}
+```
+
+### POST /group/add-member
+Add a member to a group.
+
+**Request:**
+```json
+{
+    "group_id": "team-alpha",
+    "adder_id": "alice",
+    "new_user_id": "bob",
+    "nickname": "Bob"
+}
+```
+
+### POST /group/send
+Send a message to a group.
+
+**Request:**
+```json
+{
+    "group_id": "team-alpha",
+    "sender_id": "alice",
+    "content": "Hello team!"
+}
+```
+
+### GET /group/info?group_id=team-alpha
+Get information about a group.
+
+### Double Ratchet APIs
+
+### POST /ratchet/init
+Initialize a Double Ratchet session.
+
+**Request:**
+```json
+{
+    "session_id": "alice-bob-ratchet",
+    "remote_user_id": "bob",
+    "shared_key": "base64-encoded-shared-key"
+}
+```
+
+### POST /ratchet/send
+Send a message using Double Ratchet encryption.
+
+**Request:**
+```json
+{
+    "session_id": "alice-bob-ratchet",
+    "plaintext": "Secret message with perfect forward secrecy"
+}
+```
+
+### Metadata Protection APIs
+
+### POST /metadata/configure
+Configure metadata protection settings.
+
+**Request:**
+```json
+{
+    "min_padding": 32,
+    "max_padding": 128,
+    "timing_jitter_ms": 200,
+    "dummy_traffic": true,
+    "normalize_size": true,
+    "target_size": 2048,
+    "cover_traffic_rate": 15.0
+}
+```
+
+### Secure Storage APIs
+
+### POST /secure-storage/store
+Store a key securely with enhanced protection.
+
+**Request:**
+```json
+{
+    "key_id": "session-key-alice-bob",
+    "key_data": "base64-encoded-key-data",
+    "metadata": {
+        "key_type": "session",
+        "user_id": "alice",
+        "expires_at": 1672531200,
+        "backup_level": "encrypted"
+    }
+}
+```
+
+### GET /secure-storage/retrieve?key_id=session-key-alice-bob&user_id=alice
+Retrieve a securely stored key.
+
+### Security Monitoring APIs
+
+### POST /security/audit-logs
+Retrieve security audit logs for compliance and threat analysis.
 
 ## Security Analysis
 

@@ -87,8 +87,15 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
           currentUser = _userIdController.text;
           isRegistered = true;
         });
-        _showSuccess('User registered successfully!\nUsing Diffie-Hellman key exchange');
-        _loadContacts();
+        _showSuccess('User registered successfully!\nUsing Diffie-Hellman key exchange\nLoading contacts...');
+        await _loadContacts();
+        
+        // Show guidance if no contacts found
+        if (contacts.isEmpty) {
+          Future.delayed(Duration(seconds: 2), () {
+            _showError('No other users found. Register more users or ask others to join!');
+          });
+        }
       } else {
         _showError('Registration failed: ${data['message']}');
       }
@@ -102,20 +109,32 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
       final response = await http.get(Uri.parse('$serverUrl/users'));
       final data = json.decode(response.body);
       
-      if (data['success']) {
+      if (data['success'] == true && data['users'] != null) {
         setState(() {
-          contacts = (data['users'] as List)
+          contacts = (data['users'] as List? ?? [])
               .map((user) => Contact.fromJson(user))
               .where((contact) => contact.userId != currentUser)
               .toList();
         });
+      } else {
+        setState(() {
+          contacts = [];
+        });
       }
     } catch (e) {
       print('Error loading contacts: $e');
+      setState(() {
+        contacts = [];
+      });
     }
   }
 
   Future<void> _sendMessage() async {
+    if (!isRegistered || currentUser.isEmpty) {
+      _showError('Please register first before sending messages');
+      return;
+    }
+    
     if (selectedContact.isEmpty || _messageController.text.isEmpty) {
       _showError('Please select a contact and enter a message');
       return;
@@ -136,10 +155,25 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
       final data = json.decode(response.body);
       if (data['success']) {
         _messageController.clear();
-        _showSuccess('Message sent with ephemeral keys!\nCiphertext: ${data['ciphertext'].substring(0, 30)}...');
+        String ciphertext = data['ciphertext']?.toString() ?? '';
+        String displayText = ciphertext.length > 30 
+            ? '${ciphertext.substring(0, 30)}...' 
+            : ciphertext;
+        _showSuccess('Message sent with ephemeral keys!\nCiphertext: $displayText');
         _loadMessages();
       } else {
-        _showError('Failed to send message: ${data['message']}');
+        if (data['message'] == 'Sender not registered') {
+          _showError('Registration error: Please re-register or contact support');
+          setState(() {
+            isRegistered = false;
+            currentUser = '';
+          });
+        } else if (data['message'] == 'Recipient not registered') {
+          _showError('Contact not found: ${selectedContact} is not registered');
+          _loadContacts(); // Refresh contacts
+        } else {
+          _showError('Failed to send message: ${data['message']}');
+        }
       }
     } catch (e) {
       _showError('Network error: $e');
@@ -161,15 +195,22 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
       );
 
       final data = json.decode(response.body);
-      if (data['success']) {
+      if (data['success'] == true && data['messages'] != null) {
         setState(() {
-          messages = (data['messages'] as List)
+          messages = (data['messages'] as List? ?? [])
               .map((msg) => Message.fromJson(msg))
               .toList();
+        });
+      } else {
+        setState(() {
+          messages = [];
         });
       }
     } catch (e) {
       print('Error loading messages: $e');
+      setState(() {
+        messages = [];
+      });
     }
   }
 
@@ -290,31 +331,60 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
                 ),
               ),
               Expanded(
-                child: ListView.builder(
-                  itemCount: contacts.length,
-                  itemBuilder: (context, index) {
-                    final contact = contacts[index];
-                    final isSelected = selectedContact == contact.userId;
-                    return ListTile(
-                      selected: isSelected,
-                      selectedTileColor: Colors.blue[50],
-                      leading: Icon(
-                        Icons.person,
-                        color: contact.online ? Colors.green : Colors.grey,
+                child: contacts.isEmpty 
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(Icons.people_outline, size: 64, color: Colors.grey[400]),
+                            SizedBox(height: 16),
+                            Text(
+                              'No contacts found',
+                              style: TextStyle(fontSize: 18, color: Colors.grey[600]),
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Other users need to register\nto appear as contacts',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(fontSize: 14, color: Colors.grey[500]),
+                            ),
+                            SizedBox(height: 16),
+                            ElevatedButton(
+                              onPressed: _loadContacts,
+                              child: Text('Refresh'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.indigo,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: contacts.length,
+                        itemBuilder: (context, index) {
+                          final contact = contacts[index];
+                          final isSelected = selectedContact == contact.userId;
+                          return ListTile(
+                            selected: isSelected,
+                            selectedTileColor: Colors.blue[50],
+                            leading: Icon(
+                              Icons.person,
+                              color: contact.online ? Colors.green : Colors.grey,
+                            ),
+                            title: Text(contact.nickname),
+                            subtitle: Text(
+                              '${contact.userId}\n${contact.online ? "Online" : "Offline"}',
+                            ),
+                            onTap: () {
+                              setState(() {
+                                selectedContact = contact.userId;
+                              });
+                              _loadMessages();
+                            },
+                          );
+                        },
                       ),
-                      title: Text(contact.nickname),
-                      subtitle: Text(
-                        '${contact.userId}\n${contact.online ? "Online" : "Offline"}',
-                      ),
-                      onTap: () {
-                        setState(() {
-                          selectedContact = contact.userId;
-                        });
-                        _loadMessages();
-                      },
-                    );
-                  },
-                ),
               ),
             ],
           ),
@@ -382,7 +452,7 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
                                     children: [
                                       Text(
                                         showEncryptedView 
-                                            ? 'ENCRYPTED: ${message.ciphertext.substring(0, 50)}...'
+                                            ? 'ENCRYPTED: ${message.ciphertext.length > 50 ? message.ciphertext.substring(0, 50) + "..." : message.ciphertext}'
                                             : message.message,
                                         style: TextStyle(
                                           color: isFromMe ? Colors.white : Colors.black,
@@ -413,28 +483,59 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
                     Container(
                       padding: EdgeInsets.all(16),
                       color: Colors.grey[100],
-                      child: Row(
+                      child: Column(
                         children: [
-                          Expanded(
-                            child: TextField(
-                              controller: _messageController,
-                              decoration: InputDecoration(
-                                hintText: 'Type your message (will be encrypted)...',
-                                border: OutlineInputBorder(),
-                                contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          if (!isRegistered || currentUser.isEmpty)
+                            Container(
+                              padding: EdgeInsets.all(8),
+                              margin: EdgeInsets.only(bottom: 8),
+                              decoration: BoxDecoration(
+                                color: Colors.orange[100],
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(color: Colors.orange),
                               ),
-                              onSubmitted: (_) => _sendMessage(),
+                              child: Row(
+                                children: [
+                                  Icon(Icons.warning, color: Colors.orange[700], size: 16),
+                                  SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Please register first to send messages',
+                                      style: TextStyle(color: Colors.orange[700], fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
-                          SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _sendMessage,
-                            child: Icon(Icons.send),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.indigo,
-                              foregroundColor: Colors.white,
-                              padding: EdgeInsets.all(12),
-                            ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _messageController,
+                                  enabled: isRegistered && currentUser.isNotEmpty && selectedContact.isNotEmpty,
+                                  decoration: InputDecoration(
+                                    hintText: selectedContact.isEmpty 
+                                        ? 'Select a contact first...' 
+                                        : 'Type your message (will be encrypted)...',
+                                    border: OutlineInputBorder(),
+                                    contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                  ),
+                                  onSubmitted: (_) => _sendMessage(),
+                                ),
+                              ),
+                              SizedBox(width: 8),
+                              ElevatedButton(
+                                onPressed: (isRegistered && currentUser.isNotEmpty && selectedContact.isNotEmpty) 
+                                    ? _sendMessage 
+                                    : null,
+                                child: Icon(Icons.send),
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: Colors.indigo,
+                                  foregroundColor: Colors.white,
+                                  padding: EdgeInsets.all(12),
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
