@@ -177,7 +177,21 @@
         </div>
 
         <div class="section">
-            <h3>2. Send Encrypted Message</h3>
+            <h3>2. Create Group (Innovation Feature)</h3>
+            <div class="form-group">
+                <label for="groupName">Group Name:</label>
+                <input type="text" id="groupName" placeholder="e.g., Team Chat">
+            </div>
+            <div class="form-group">
+                <label for="groupCreator">Creator ID:</label>
+                <input type="text" id="groupCreator" placeholder="Your user ID">
+            </div>
+            <button onclick="createGroup()">Create Secure Group</button>
+            <div id="groupResult"></div>
+        </div>
+
+        <div class="section">
+            <h3>3. Send Encrypted Message</h3>
             <div class="form-group">
                 <label for="fromUser">From:</label>
                 <input type="text" id="fromUser" placeholder="Sender user ID">
@@ -385,6 +399,36 @@
             
             decryptedDiv.innerHTML = decryptedHtml;
             encryptedDiv.innerHTML = encryptedHtml;
+        }
+
+        async function createGroup() {
+            const groupName = document.getElementById('groupName').value.trim();
+            const groupCreator = document.getElementById('groupCreator').value.trim();
+            
+            if (!groupName || !groupCreator) {
+                showMessage('groupResult', 'Please fill in both Group Name and Creator ID', 'error');
+                return;
+            }
+            
+            const groupId = 'group_' + Date.now();
+            const result = await apiCall('/group/create', { 
+                group_id: groupId,
+                group_name: groupName,
+                creator_id: groupCreator 
+            });
+            
+            if (result.success) {
+                showMessage('groupResult', 
+                    `✅ Group "${groupName}" created successfully!<br>` +
+                    `<strong>Group ID:</strong> ${groupId}<br>` +
+                    `<strong>Creator:</strong> ${groupCreator}`, 
+                    'success-msg'
+                );
+                document.getElementById('groupName').value = '';
+                document.getElementById('groupCreator').value = '';
+            } else {
+                showMessage('groupResult', '❌ Group creation failed: ' + result.message, 'error');
+            }
         }
 
         async function loadUsers() {
