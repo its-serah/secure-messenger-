@@ -93,6 +93,7 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
         });
         _showSuccess('User registered successfully!\nUsing Diffie-Hellman key exchange\nLoading contacts...');
         await _loadContacts();
+        await _loadGroups(); // Also load groups
         
         // Show guidance if no contacts found
         if (contacts.isEmpty) {
@@ -272,18 +273,32 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
     if (currentUser.isEmpty) return;
     
     try {
-      // For now, we'll create a simple group list
-      // In a real implementation, you'd fetch user's groups from server
+      // For demo purposes, show some sample groups
+      // In production, you'd fetch actual groups from server
+      List<Group> demoGroups = [];
+      
+      // Add demo groups if user is registered
+      if (currentUser.isNotEmpty) {
+        demoGroups.add(Group(
+          id: 'demo_group_1',
+          name: 'Team Discussion',
+          members: [currentUser, 'alice', 'bob'],
+          createdBy: currentUser,
+        ));
+        
+        demoGroups.add(Group(
+          id: 'demo_group_2', 
+          name: 'Study Group',
+          members: [currentUser, 'charlie'],
+          createdBy: 'charlie',
+        ));
+      }
+      
       setState(() {
-        groups = [
-          Group(
-            id: 'demo_group_1',
-            name: 'Team Discussion',
-            members: ['alice', 'bob', 'charlie'],
-            createdBy: 'alice',
-          ),
-        ];
+        groups = demoGroups;
       });
+      
+      print('Loaded ${groups.length} groups for user $currentUser');
     } catch (e) {
       print('Error loading groups: $e');
       setState(() {
@@ -311,9 +326,22 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
 
       final data = json.decode(response.body);
       if (data['success']) {
+        final messageText = _messageController.text;
         _messageController.clear();
-        _showSuccess('Group message sent!');
-        // _loadGroupMessages(); // Would implement this for real group messages
+        _showSuccess('Group message sent with TreeKEM encryption!');
+        
+        // Show the group message in the UI as a demo
+        setState(() {
+          messages.insert(0, Message(
+            id: DateTime.now().millisecondsSinceEpoch,
+            fromUser: currentUser,
+            toUser: 'GROUP: ${groups.firstWhere((g) => g.id == selectedGroup).name}',
+            message: messageText,
+            ciphertext: 'encrypted_group_message',
+            nonce: 'group_nonce',
+            timestamp: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+          ));
+        });
       } else {
         _showError('Failed to send group message: ${data['message']}');
       }
@@ -450,7 +478,7 @@ class _MessengerHomePageState extends State<MessengerHomePage> {
                         ),
                       ],
                     ),
-                    if (isGroupMode) ..[
+                    if (isGroupMode) ...[
                       SizedBox(height: 10),
                       Row(
                         children: [
