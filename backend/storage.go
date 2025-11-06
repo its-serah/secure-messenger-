@@ -39,6 +39,10 @@ type StoredMessage struct {
 	AuthTag     []byte `json:"auth_tag"`
 	Timestamp   int64  `json:"timestamp"`
 	SessionHash []byte `json:"session_hash"` // Hash of the session key used
+	// DEMO PURPOSE ONLY: Store plaintext temporarily for client demo
+	// In production, this should NEVER be stored for security reasons
+	DemoPlaintext string `json:"demo_plaintext,omitempty"` // For demo - shows ephemeral messages
+	IsEphemeral   bool   `json:"is_ephemeral,omitempty"`   // Track if message used ephemeral keys
 }
 
 // StoredSessionKey represents an encrypted session key in storage

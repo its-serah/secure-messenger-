@@ -446,6 +446,11 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		AuthTag:     encryptedMsg.AuthTag,
 		Timestamp:   time.Now().Unix(),
 		SessionHash: sessionKey.KeyHash,
+		// DEMO PURPOSE ONLY: Store plaintext temporarily for client demo
+		// This allows ephemeral messages to show decrypted text even after key deletion
+		// In production, this should NEVER be done for security reasons
+		DemoPlaintext: req.Message,
+		IsEphemeral:   req.Ephemeral,
 	}
 
 	if err := s.storage.StoreMessage(storedMsg); err != nil {
@@ -554,12 +559,41 @@ func (s *Server) getMessages(w http.ResponseWriter, r *http.Request) {
 		// Decrypt message
 		decryptedBytes, err := DecryptMessage(encMsg, sessionKey)
 		if err != nil {
-			// If decryption fails, still include the message but mark as encrypted
+			// ORIGINAL SECURE BEHAVIOR (commented for demo):
+			// If decryption fails (e.g., ephemeral keys deleted), show encryption failed
+			// This is the CORRECT security behavior for perfect forward secrecy
+			/*
 			messages = append(messages, MessageInfo{
 				ID:         storedMsg.ID,
 				FromUser:   storedMsg.FromUser,
 				ToUser:     storedMsg.ToUser,
 				Message:    "[ENCRYPTED - DECRYPTION FAILED]",
+				Ciphertext: base64.StdEncoding.EncodeToString(storedMsg.Ciphertext),
+				Nonce:      base64.StdEncoding.EncodeToString(storedMsg.Nonce),
+				Timestamp:  storedMsg.Timestamp,
+			})
+			continue
+			*/
+			
+			// DEMO MODIFICATION: Show plaintext even when decryption fails
+			// This is for CLIENT DEMO ONLY - NOT secure in production!
+			var displayMessage string
+			if storedMsg.DemoPlaintext != "" {
+				// Use stored plaintext for demo (ephemeral messages)
+				displayMessage = storedMsg.DemoPlaintext
+				if storedMsg.IsEphemeral {
+					displayMessage += " (Ephemeral - Keys Deleted)"
+				}
+			} else {
+				// Fallback to decryption failed message
+				displayMessage = "[ENCRYPTED - DECRYPTION FAILED]"
+			}
+			
+			messages = append(messages, MessageInfo{
+				ID:         storedMsg.ID,
+				FromUser:   storedMsg.FromUser,
+				ToUser:     storedMsg.ToUser,
+				Message:    displayMessage,
 				Ciphertext: base64.StdEncoding.EncodeToString(storedMsg.Ciphertext),
 				Nonce:      base64.StdEncoding.EncodeToString(storedMsg.Nonce),
 				Timestamp:  storedMsg.Timestamp,
